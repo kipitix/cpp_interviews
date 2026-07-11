@@ -207,6 +207,45 @@ Window {
 
 Корневой элемент имеет невалидный индекс `QModelIndex()`.
 
+## Alias-цепочки и проброс сигналов между вложенными QML-компонентами
+
+Когда состояние нужно "поднять" из глубоко вложенного компонента наверх, есть два принципиально разных приёма — и их легко перепутать.
+
+Три уровня вложенности: `main.qml` → `Root.qml` → `Sub.qml`, внутри `Sub.qml` — обычный `CheckBox`. Полный код — [`../../src/qt/qml_alias_chain/`](../../src/qt/qml_alias_chain/).
+
+```mermaid
+flowchart TD
+    subgraph SubQml["Sub.qml"]
+      CheckBox["CheckBox.checked"]
+    end
+    subgraph RootQml["Root.qml"]
+      RootB["property bool rootB (локальное, наружу не видно)"]
+    end
+    subgraph MainQml["main.qml"]
+      Check["property bool check"]
+    end
+
+    CheckBox -- "alias subChecked: idCheck.checked — просвечивает мгновенно" --> RootQml
+    RootQml -- "alias subChecked: idSub.subChecked — просвечивает мгновенно" --> MainQml
+
+    CheckBox -. "signal test(bool) — нужен явный onTest на каждом уровне" .-> RootB
+```
+
+**`property alias`** — самый короткий путь: `property alias subChecked: idSub.subChecked` в `Root.qml` делает так, что чтение/запись `subChecked` снаружи `Root` — это чтение/запись того самого свойства `idCheck.checked` внутри `Sub`, без промежуточного состояния. Если такой alias объявлен на каждом уровне цепочки, значение "просвечивает" насквозь, а `onSubCheckedChanged` в `main.qml` сработает автоматически при изменении чекбокса на самом нижнем уровне — ни один промежуточный компонент не должен ничего специально пробрасывать.
+
+```qml
+// Sub.qml
+property alias subChecked: idCheck.checked
+// Root.qml
+property alias subChecked: idSub.subChecked
+// main.qml слушает готовое, уже "просвеченное" значение:
+onSubCheckedChanged: root.write()
+```
+
+**`signal` + обработчик** — обратный случай: обычное свойство (`property bool rootB` в примере) *не* пробрасывается автоматически. Чтобы Root вообще узнал об изменении внутри Sub, `Sub.qml` обязан явно объявить и вызвать сигнал (`signal test(bool b)`), а `Root.qml` — явно подписаться на него (`onTest: idRoot.rootB = b`). Если этот шаг пропустить хотя бы на одном уровне — цепочка обрывается, и `rootB` навсегда останется устаревшим.
+
+Итого: **alias — для данных, которые должны быть всегда синхронны и видны наружу**; **сигнал — для разовых событий или когда каждый уровень должен что-то сделать в ответ (а не просто ретранслировать значение)**. Смешение подходов (алиасить то, что задумано как локальное состояние компонента) обычно и есть источник бага "родитель не видит изменения у ребёнка".
+
 ## Как нарисовать круг в QML
 
 1. `Rectangle` с радиусом, равным половине ширины: `Rectangle { width: 10; height: width; radius: width/2 }`.

@@ -60,6 +60,62 @@ setText(QCoreApplication::translate("Text", text.toLocal8Bit())); // ИСТОЧ�
 - обернуть все строки, показываемые пользователю, в статический метод `tr()` класса `QObject` (включая обозначения валют и клавиш-акселераторов);
 - установить подходящий текстовый кодек.
 
+### Динамическая смена языка в рантайме: `QTranslator`
+
+Файлы переводов готовятся заранее (`.ts` — редактируемый в Qt Linguist исходник, `lupdate`/`.pro`-запись `TRANSLATIONS = ...`; `.qm` — скомпилированный бинарный формат, который грузится в приложении). Переключение языка без перезапуска приложения:
+
+```cpp
+void MainWindow::onLanguageChanged(const QString& locale) // например, "ru_RU" / "en_US"
+{
+    m_translator.load(":/languages/QtLanguage_" + locale + ".qm");
+    qApp->installTranslator(&m_translator); // заменяет собой предыдущий установленный переводчик
+
+    retranslateUi(); // см. ниже — обязательный шаг
+}
+```
+
+`installTranslator()` сам по себе **не обновляет уже созданные виджеты** — он лишь meняет то, что вернёт `tr()` при следующем вызове. Поэтому вручную нужно заново расставить весь видимый пользователю текст:
+
+```cpp
+void MainWindow::retranslateUi()
+{
+    ui->pushButton->setText(tr("Super Button"));
+    ui->label->setText(tr("Text Label"));
+    setWindowTitle(tr("MainWindow"));
+}
+```
+
+Альтернатива ручному `retranslateUi()` — переопределить `changeEvent(QEvent*)` и обрабатывать `QEvent::LanguageChange` (это событие Qt рассылает всем виджетам автоматически при установке нового `QTranslator`), но объекты, сгенерированные Qt Designer (`ui_*.h`), уже делают это за вас через собственный `retranslateUi()`, который остаётся только вызвать повторно.
+
+## `QTimer`: типичные паттерны
+
+```cpp
+QTimer* timer = new QTimer(this);       // parent — таймер удалится вместе с this
+connect(timer, &QTimer::timeout, this, &MainWindow::updateClock);
+timer->start(1000);                     // повторяющийся, интервал в мс
+```
+
+Разовый отложенный вызов — без создания и хранения отдельного объекта таймера, часто с лямбдой:
+
+```cpp
+QTimer::singleShot(5000, this, [this]() {
+    label->setText(QTime::currentTime().toString());
+});
+```
+
+Изменение интервала уже запущенного таймера — `setInterval()` применится к **следующему** срабатыванию, текущий отсчёт не прерывается:
+
+```cpp
+void MainWindow::updateClock()
+{
+    label->setText(QTime::currentTime().toString());
+    interval += 1000;          // например, тикаем всё реже
+    timer->setInterval(interval);
+}
+```
+
+`QTimer::singleShot(0, ...)` — распространённый приём "выполнить после того, как управление вернётся в event loop": полезно, когда код вызывается из конструктора или другого слота, а нужное действие (например, обращение к ещё не до конца инициализированному дочернему виджету) должно произойти чуть позже, а не прямо сейчас.
+
 ## `QMessageBox`
 
 **Плохо** — создавать объект `QMessageBox` вручную ради простого уведомления:
@@ -78,6 +134,26 @@ QMessageBox::warning(nullptr, "Warning", "Macros recording wasn't stopped!\nStop
 QMessageBox::critical(this, "Error", error);
 QMessageBox::about(this, tr("About program"), aboutMessage);
 ```
+
+### Диалог подтверждения через `QMessageBox::question`
+
+```cpp
+auto reply = QMessageBox::question(this, tr("Confirm"), tr("Quit?"),
+                                    QMessageBox::Yes | QMessageBox::No);
+if (reply == QMessageBox::Yes)
+    QApplication::quit();
+```
+
+Статический `question()` уже создаёт диалог модальным относительно переданного родителя и блокирует выполнение до ответа пользователя — вручную выставлять модальность не нужно. Ручная сборка модального окна нужна только для **немодальных по умолчанию** классов (например, показать обычный `QWidget`/`QMainWindow` как модальное диалоговое окно):
+
+```cpp
+auto* window = new QMainWindow(this);
+window->setAttribute(Qt::WA_ShowModal, true);      // событийный цикл этого окна блокирует остальные
+window->setWindowModality(Qt::ApplicationModal);   // сериализует ввод на уровне всего приложения
+window->show();                                    // show(), не exec() — у QMainWindow нет exec()
+```
+
+Частая ошибка — выставить только один из двух атрибутов: `WA_ShowModal` без `setWindowModality()` не гарантирует блокировку остальных окон приложения, а `setWindowModality()` без `show()`/`exec()` вообще ничего не показывает. Для диалогов (`QDialog` и наследники) проще и надёжнее использовать `exec()` — он сам выставляет модальность на время показа и возвращает код результата.
 
 ## `QFile`: корректная обработка ошибок
 
@@ -103,6 +179,42 @@ else
 ```
 
 Не полагайтесь только на возврат `open()` — `errorString()` даёт содержательное сообщение (permission denied, файл занят другим процессом и т.п.).
+
+## `QSettings`: сохранение состояния окна и конфигурации
+
+Типичный сценарий — запомнить размер/позицию главного окна между запусками приложения:
+
+```cpp
+void MainWindow::saveSettings()
+{
+    QSettings settings(configPath, QSettings::IniFormat);
+    settings.beginGroup("MainWindow");
+    settings.setValue("size", size());
+    settings.setValue("pos", pos());
+    settings.endGroup();
+}
+
+void MainWindow::loadSettings()
+{
+    QSettings settings(configPath, QSettings::IniFormat);
+    settings.beginGroup("MainWindow");
+    resize(settings.value("size", QSize(400, 400)).toSize());  // второй аргумент — дефолт, если ключа ещё нет
+    move(settings.value("pos", QPoint(200, 200)).toPoint());
+    settings.endGroup();
+}
+```
+
+`beginGroup("MainWindow")`/`endGroup()` — это просто общий префикс `MainWindow/` для всех ключей внутри блока (в INI это соответствует секции `[MainWindow]`), не отдельная транзакция или область видимости в смысле C++.
+
+Если конструктор `QSettings` вызвать без аргументов (`QSettings settings;`), используются организация/приложение, заданные через `QCoreApplication::setOrganizationName()`/`setApplicationName()`, а хранилище — платформенное по умолчанию (реестр на Windows, `~/.config/...` на Linux, `.plist` на macOS) — в этом режиме `QSettings::IniFormat` можно не указывать явно, если платформенный формат устраивает.
+
+`allKeys()` после `remove("")` внутри группы — способ убедиться, что группа полностью вычищена:
+
+```cpp
+settings.beginGroup("monkey");
+settings.remove("");     // удаляет всю группу "monkey" целиком, а не ключ с пустым именем
+settings.endGroup();
+```
 
 ## Создание временных `QDir`/`QFile` для отладки
 

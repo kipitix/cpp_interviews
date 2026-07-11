@@ -7,6 +7,31 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-07-11
+
+### Added
+
+- Раздел `docs/qt/` расширен двумя новыми главами: `06-custom-widgets-and-event-filters.md`
+  (кастомная отрисовка через `QStylePainter`, `installEventFilter` на двух рабочих примерах —
+  собственный виджет и `QCompleter`, авто-подгон высоты строк таблицы) и
+  `07-model-view-widgets-and-sql.md` (item-based виджеты vs true Model/View, `QSqlTableModel`/
+  `QSqlQueryModel`, стратегии редактирования, архитектура официального примера Qt "SQL Browser").
+- `docs/qt/04-qml-and-cpp-interop.md` дополнен разделом про alias-цепочки и проброс сигналов
+  между вложенными QML-компонентами (три уровня вложенности, с диаграммой Mermaid).
+- `docs/qt/05-widgets-and-utility-classes.md` дополнен разделами `QTimer` (типичные паттерны),
+  модальные диалоги (`QMessageBox::question`, подводные камни `WA_ShowModal`), `QSettings`
+  (персистентность окна и конфигурации), `QTranslator` (динамическая смена языка в рантайме).
+- Референсные Qt-примеры в `src/qt/` (`custom_combobox_paint.h`, `table_key_event_filter.h`,
+  `word_completer.h`, `sql_browser/`, `qml_alias_chain/`), на которые ссылаются главы `docs/qt/`.
+
+### Changed
+
+- `docs/qt/06-qt-vs-mfc-and-misc-quiz.md` переименован в `08-qt-vs-mfc-and-misc-quiz.md`,
+  чтобы освободить номера для новых глав и сохранить его как заключительную "сборную солянку".
+- Материал новых глав `docs/qt/` адаптирован из репозитория `mobelus/QtSamples`
+  (исходный репозиторий не изменялся); одна из глав опирается на официальный пример Qt
+  "SQL Browser" (BSD-3-Clause, © The Qt Company).
+
 ## [0.1.0] - 2026-07-10
 
 ### Added
@@ -30,5 +55,6 @@
   исходного репозитория [mobelus/CppSamples](https://github.com/mobelus/CppSamples)
   в связанные тематические md-файлы; исходный репозиторий не изменялся.
 
-[Unreleased]: https://github.com/kipitix/cpp_interviews/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/kipitix/cpp_interviews/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/kipitix/cpp_interviews/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/kipitix/cpp_interviews/releases/tag/v0.1.0
